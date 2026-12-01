@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"Maurits2906/Smulpad/api/methods"
 )
@@ -17,17 +18,9 @@ const (
 	filteredFileName = "smulpad-be.osm.pbf"
 )
 
-// osmFilters determines which OSM objects we keep:
-// roads (for routing) and places to eat.
-var osmFilters = []string{
-	"w/highway",
-	"nwr/amenity=restaurant,fast_food,cafe,bar,pub,food_court,ice_cream",
-	"nwr/shop=bakery,deli",
-}
-
 // FetchOSMData downloads the OSM data of Belgium to dir and filters it with
 // osmium down to roads and places to eat. Returns the path of the filtered
-// file.
+// file. The unfiltered download is deleted afterwards.
 //
 // Requires osmium-tool to be installed (brew install osmium-tool).
 func FetchOSMData(ctx context.Context, dir string) (string, error) {
@@ -42,11 +35,16 @@ func FetchOSMData(ctx context.Context, dir string) (string, error) {
 	if err := methods.DownloadFile(ctx, BelgiumPBFURL, source); err != nil {
 		return "", fmt.Errorf("OSM-data ophalen: %w", err)
 	}
+	defer os.Remove(source)
 
-	args := append([]string{"tags-filter", source}, osmFilters...)
-	args = append(args, "-o", filtered, "--overwrite")
-
-	cmd := exec.CommandContext(ctx, osmium, args...)
+	// Keep the roads we route over and the places to eat. The lists live in
+	// load.go, so the filter and the loader always agree.
+	cmd := exec.CommandContext(ctx, osmium, "tags-filter", source,
+		"w/highway="+strings.Join(routableHighways, ","),
+		"nwr/amenity="+strings.Join(foodAmenities, ","),
+		"nwr/shop="+strings.Join(foodShops, ","),
+		"-o", filtered, "--overwrite",
+	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
