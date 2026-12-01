@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="smulpad-logo.png" alt="Smulpad logo" width="300">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="smulpad-logo-dark.png">
+    <img src="smulpad-logo.png" alt="Smulpad logo" width="300">
+  </picture>
 </p>
 
 <h1 align="center">Smulpad</h1>
