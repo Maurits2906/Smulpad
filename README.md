@@ -30,3 +30,13 @@ curl "http://localhost:8080/food/foot?lat=50.8467&lon=4.3525"
 ```
 
 Alle endpoints staan in de Swagger-docs: [http://localhost:8080/docs](http://localhost:8080/docs)
+
+## Deploy Docker
+
+Nodig: [Docker](https://www.docker.com/products/docker-desktop/).
+
+```sh
+docker compose up --build
+```
+
+De kaartdata komt in de map `data/` op je computer. Heb je Smulpad al eens lokaal gestart, dan gebruikt Docker die data meteen; anders volgt eerst de download van ongeveer 25 minuten.

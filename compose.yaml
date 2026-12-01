@@ -1,0 +1,13 @@
+services:
+  smulpad:
+    build: .
+    image: smulpad
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+    volumes:
+      # Keep the OSM data on the host, so the ~25 minute download only
+      # happens once (and an existing local download is reused).
+      - ./data:/app/data
+    restart: unless-stopped
