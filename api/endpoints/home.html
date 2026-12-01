@@ -22,8 +22,17 @@
       padding: 10px 14px;
       border-radius: 8px;
     }
-    select { border: 1px solid #ccc; background: #fff; }
+    select { border: 1px solid #ccc; background: #fff; min-width: 0; }
     button { border: 0; background: #eb4a26; color: #fff; font-weight: 600; cursor: pointer; }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .controls button { grid-column: 1 / -1; }
+    @media (max-width: 420px) {
+      .controls { grid-template-columns: 1fr; }
+    }
     ol { text-align: left; padding: 0; list-style: none; }
     li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
     #status { color: #666; }
@@ -33,19 +42,29 @@
   <img src="/static/mascotte.png" alt="Smulpad-mascotte" width="160">
   <h1>Smul<span>pad</span></h1>
 
-  <select id="category">
-    <option value="all">Alles</option>
-    <option value="ice_cream">IJs</option>
-    <option value="drinks">Drinken</option>
-    <option value="restaurant">Restaurant</option>
-    <option value="fast_food">Fastfood</option>
-  </select>
-  <select id="mode">
-    <option value="foot">Te voet</option>
-    <option value="bike">Fiets</option>
-    <option value="car">Auto</option>
-  </select>
-  <button id="search">Zoek eten in de buurt</button>
+  <div class="controls">
+    <select id="category">
+      <option value="all">Alles</option>
+      <option value="ice_cream">IJs</option>
+      <option value="drinks">Drinken</option>
+      <option value="restaurant">Restaurant</option>
+      <option value="fast_food">Fastfood</option>
+    </select>
+    <select id="mode">
+      <option value="foot">Te voet</option>
+      <option value="bike">Fiets</option>
+      <option value="car">Auto</option>
+    </select>
+    <select id="max-km">
+      <option value="">Standaard km</option>
+      <option value="1">Max 1 km</option>
+      <option value="2">Max 2 km</option>
+      <option value="5">Max 5 km</option>
+      <option value="10">Max 10 km</option>
+      <option value="20">Max 20 km</option>
+    </select>
+    <button id="search">Zoek eten in de buurt</button>
+  </div>
 
   <p id="status"></p>
   <ol id="results"></ol>
@@ -65,9 +84,12 @@
       navigator.geolocation.getCurrentPosition(async (pos) => {
         const mode = document.getElementById("mode").value;
         const category = document.getElementById("category").value;
+        const maxKm = document.getElementById("max-km").value;
         const { latitude, longitude } = pos.coords;
 
-        const res = await fetch(`/food/${mode}?lat=${latitude}&lon=${longitude}&category=${category}`);
+        const params = new URLSearchParams({ lat: latitude, lon: longitude, category });
+        if (maxKm) params.set("max_km", maxKm); // empty: the API uses the default for this mode
+        const res = await fetch(`/food/${mode}?${params}`);
         const data = await res.json();
         if (!res.ok) {
           statusEl.textContent = data.error;

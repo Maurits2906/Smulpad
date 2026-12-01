@@ -33,10 +33,10 @@ paths:
         - $ref: "#/components/parameters/Lon"
         - $ref: "#/components/parameters/Category"
         - $ref: "#/components/parameters/Limit"
-        - $ref: "#/components/parameters/MaxDistance"
+        - $ref: "#/components/parameters/MaxKm"
       responses:
         "200":
-          description: De gevonden zaken. `results` is leeg als er niets binnen `max_distance` ligt.
+          description: De gevonden zaken. `results` is leeg als er niets binnen `max_km` ligt.
           content:
             application/json:
               schema:
@@ -104,16 +104,17 @@ components:
         minimum: 1
         maximum: 50
         default: 10
-    MaxDistance:
-      name: max_distance
+    MaxKm:
+      name: max_km
       in: query
       description: |
-        Maximale afstand over de weg, in meter. De standaard hangt af van `mode`:
-        `foot` 2000, `bike` 5000, `car` 10000.
+        Maximale afstand over de weg, in kilometer. Kommagetallen mogen (bv. `1.5`).
+        De standaard hangt af van `mode`: `foot` 2, `bike` 5, `car` 10.
       schema:
         type: number
-        minimum: 1
-        maximum: 20000
+        minimum: 0.1
+        maximum: 20
+        example: 3
 
   responses:
     BadRequest:

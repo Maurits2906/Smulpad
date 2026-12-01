@@ -13,18 +13,19 @@ import (
 
 // Defaults and limits for the query parameters.
 const (
-	defaultLimit   = 10
-	maxLimit       = 50
-	maxMaxDistance = 20000 // meters
+	defaultLimit = 10
+	maxLimit     = 50
+	minMaxKm     = 0.1
+	maxMaxKm     = 20
 )
 
-// defaultMaxDistance is the default search radius per mode, in meters.
+// defaultMaxKm is the default search radius per mode, in kilometers.
 // Bikes and cars often need detours (one-way streets, railways), so they
 // search further.
-var defaultMaxDistance = map[methods.Mode]float64{
-	methods.Foot: 2000,
-	methods.Bike: 5000,
-	methods.Car:  10000,
+var defaultMaxKm = map[methods.Mode]float64{
+	methods.Foot: 2,
+	methods.Bike: 5,
+	methods.Car:  10,
 }
 
 // searchResponse is the JSON body of a successful search.
@@ -71,7 +72,7 @@ func searchHandler(g *methods.Graph, categories []string) http.HandlerFunc {
 	}
 }
 
-// parseSearchOptions reads lat, lon, limit and max_distance from the query
+// parseSearchOptions reads lat, lon, limit and max_km from the query
 // string.
 func parseSearchOptions(q url.Values, mode methods.Mode) (methods.SearchOptions, error) {
 	opts := methods.SearchOptions{Mode: mode}
@@ -83,9 +84,11 @@ func parseSearchOptions(q url.Values, mode methods.Mode) (methods.SearchOptions,
 	if opts.Lon, err = parseFloat(q, "lon", math.NaN(), -180, 180); err != nil {
 		return opts, err
 	}
-	if opts.MaxDistance, err = parseFloat(q, "max_distance", defaultMaxDistance[mode], 1, maxMaxDistance); err != nil {
+	maxKm, err := parseFloat(q, "max_km", defaultMaxKm[mode], minMaxKm, maxMaxKm)
+	if err != nil {
 		return opts, err
 	}
+	opts.MaxDistance = maxKm * 1000 // the search works in meters
 
 	limit, err := parseFloat(q, "limit", defaultLimit, 1, maxLimit)
 	if err != nil {
