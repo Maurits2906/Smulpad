@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"time"
 
 	"github.com/paulmach/osm"
 	"github.com/paulmach/osm/osmpbf"
@@ -103,15 +104,44 @@ func LoadGraph(ctx context.Context, path string) (*methods.Graph, error) {
 }
 
 // foodCategory returns the category of a place to eat, or false if the tags
-// do not describe one.
+// do not describe one or the place is permanently closed.
 func foodCategory(tags osm.Tags) (string, bool) {
-	if a := tags.Find("amenity"); slices.Contains(foodAmenities, a) {
-		return a, true
+	category := tags.Find("amenity")
+	if !slices.Contains(foodAmenities, category) {
+		category = tags.Find("shop")
+		if !slices.Contains(foodShops, category) {
+			return "", false
+		}
 	}
-	if s := tags.Find("shop"); slices.Contains(foodShops, s) {
-		return s, true
+	// Only checked for places to eat, not for every node of every road.
+	if permanentlyClosed(tags, time.Now()) {
+		return "", false
 	}
-	return "", false
+	return category, true
+}
+
+// permanentlyClosed reports whether the tags mark a place as closed for good.
+//
+// Most closed places are retagged in OSM (e.g. amenity=restaurant becomes
+// disused:amenity=restaurant) and never reach this point, because the
+// osmium filter drops them. This catches the ones that kept their amenity
+// or shop tag but say elsewhere that they are closed.
+func permanentlyClosed(tags osm.Tags, now time.Time) bool {
+	if tags.Find("disused") == "yes" || tags.Find("abandoned") == "yes" || tags.Find("closed") == "yes" {
+		return true
+	}
+	if oh := tags.Find("opening_hours"); oh == "closed" || oh == "off" {
+		return true
+	}
+
+	// end_date is a year, year-month or full date (2023, 2023-02, 2023-02-26).
+	// Dates in this format sort as text, so compare with today in the same
+	// precision: the place is closed once that period is over.
+	if end := tags.Find("end_date"); len(end) == 4 || len(end) == 7 || len(end) == 10 {
+		today := now.Format("2006-01-02")
+		return end < today[:len(end)]
+	}
+	return false
 }
 
 func newPlace(id, category string, tags osm.Tags, lat, lon float64) methods.Place {
