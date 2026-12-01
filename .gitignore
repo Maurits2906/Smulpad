@@ -1,1 +1,4 @@
 .env
+*.osm.pbf
+*.osm.pbf.*.tmp
+to-do.md
