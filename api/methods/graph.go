@@ -51,6 +51,11 @@ const (
 	// gridCellDegrees is the size of one cell of the spatial grid. In Belgium
 	// that is roughly 550 m north-south and 350 m east-west.
 	gridCellDegrees = 0.005
+
+	// minComponentSize is the smallest piece of connected road network a
+	// mode may start from or attach places to. Smaller pieces (a parking lot
+	// inside a pedestrian zone, a cut-off driveway) lead nowhere.
+	minComponentSize = 200
 )
 
 // Haversine returns the straight-line distance in meters between two
@@ -202,7 +207,10 @@ func (b *GraphBuilder) Build() *Graph {
 	}
 	b.segments = nil // free memory
 
-	// Step 4: put every usable node in the grid.
+	// Step 4: don't let modes use small pieces of road that lead nowhere.
+	g.removeSmallComponents()
+
+	// Step 5: put every usable node in the grid.
 	for i := range g.lat {
 		if g.nodeModes[i] != 0 {
 			key := cellKey(cellOf(float64(g.lat[i]), float64(g.lon[i])))
@@ -210,7 +218,7 @@ func (b *GraphBuilder) Build() *Graph {
 		}
 	}
 
-	// Step 5: attach every place to its nearest road node, per mode.
+	// Step 6: attach every place to its nearest road node, per mode.
 	g.placesAt = make(map[Mode]map[int32][]snappedPlace)
 	for _, mode := range allModes {
 		atNode := make(map[int32][]snappedPlace)
@@ -223,6 +231,57 @@ func (b *GraphBuilder) Build() *Graph {
 	}
 
 	return g
+}
+
+// removeSmallComponents finds, per mode, which nodes are connected to each
+// other, and takes the mode away from nodes in pieces smaller than
+// minComponentSize. Searches then never start on, and places are never
+// attached to, a piece of road that is cut off from the rest.
+//
+// It uses union-find: every node starts as its own group, and every road
+// merges the groups of its two ends.
+func (g *Graph) removeSmallComponents() {
+	n := len(g.lat)
+	parent := make([]int32, n) // parent[x] == x means x is the root of its group
+	size := make([]int32, n)   // size of the group, only valid for roots
+
+	find := func(x int32) int32 {
+		for parent[x] != x {
+			parent[x] = parent[parent[x]] // shortcut, keeps the trees flat
+			x = parent[x]
+		}
+		return x
+	}
+
+	for _, mode := range allModes {
+		for i := range parent {
+			parent[i] = int32(i)
+			size[i] = 1
+		}
+
+		for u := range int32(n) {
+			for e := g.offsets[u]; e < g.offsets[u+1]; e++ {
+				if g.edgeModes[e]&mode == 0 {
+					continue
+				}
+				a, b := find(u), find(g.targets[e])
+				if a == b {
+					continue
+				}
+				if size[a] < size[b] {
+					a, b = b, a
+				}
+				parent[b] = a // hang the smaller group under the bigger one
+				size[a] += size[b]
+			}
+		}
+
+		for i := range int32(n) {
+			if g.nodeModes[i]&mode != 0 && size[find(i)] < minComponentSize {
+				g.nodeModes[i] &^= mode
+			}
+		}
+	}
 }
 
 // nearest returns up to k nodes usable by mode within maxSnapMeters of the

@@ -12,3 +12,21 @@ Smulpad is een API geschreven in Go die op basis van je locatie de dichtstbijzij
 <p align="center">
   <img src="mascotte.png" alt="Smulpad-mascotte: een Go-gopher die een hamburger eet" width="250">
 </p>
+
+## Lokaal starten
+
+Nodig: [Go](https://go.dev/dl/) 1.23+ en [osmium-tool](https://osmcode.org/osmium-tool/) (`brew install go osmium-tool`).
+
+```sh
+CGO_ENABLED=0 go run .
+```
+
+De eerste start downloadt de kaart van België en duurt ongeveer 25 minuten. Daarna start de API in enkele seconden.
+
+Probeer het uit:
+
+```sh
+curl "http://localhost:8080/food/foot?lat=50.8467&lon=4.3525"
+```
+
+Alle endpoints staan in de Swagger-docs: [http://localhost:8080/docs](http://localhost:8080/docs)

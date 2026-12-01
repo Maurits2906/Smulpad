@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smulpad</title>
+  <link rel="icon" href="/static/icon.png">
+  <link rel="apple-touch-icon" href="/static/icon.png">
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 480px;
+      margin: 40px auto;
+      padding: 0 16px;
+      text-align: center;
+      color: #1a1b1f;
+    }
+    h1 { margin: 8px 0 24px; }
+    h1 span { color: #eb4a26; }
+    select, button {
+      font: inherit;
+      padding: 10px 14px;
+      border-radius: 8px;
+    }
+    select { border: 1px solid #ccc; background: #fff; }
+    button { border: 0; background: #eb4a26; color: #fff; font-weight: 600; cursor: pointer; }
+    ol { text-align: left; padding: 0; list-style: none; }
+    li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
+    #status { color: #666; }
+  </style>
+</head>
+<body>
+  <img src="/static/mascotte.png" alt="Smulpad-mascotte" width="160">
+  <h1>Smul<span>pad</span></h1>
+
+  <select id="category">
+    <option value="all">Alles</option>
+    <option value="ice_cream">IJs</option>
+    <option value="drinks">Drinken</option>
+    <option value="restaurant">Restaurant</option>
+    <option value="fast_food">Fastfood</option>
+  </select>
+  <select id="mode">
+    <option value="foot">Te voet</option>
+    <option value="bike">Fiets</option>
+    <option value="car">Auto</option>
+  </select>
+  <button id="search">Zoek eten in de buurt</button>
+
+  <p id="status"></p>
+  <ol id="results"></ol>
+
+  <script>
+    const categories = {
+      restaurant: "restaurant", fast_food: "fastfood", cafe: "café", bar: "bar", pub: "café",
+      food_court: "foodcourt", ice_cream: "ijs", bakery: "bakker", deli: "delicatessen",
+    };
+    const statusEl = document.getElementById("status");
+    const list = document.getElementById("results");
+
+    document.getElementById("search").onclick = () => {
+      statusEl.textContent = "Locatie bepalen…";
+      list.replaceChildren();
+
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const mode = document.getElementById("mode").value;
+        const category = document.getElementById("category").value;
+        const { latitude, longitude } = pos.coords;
+
+        const res = await fetch(`/food/${mode}?lat=${latitude}&lon=${longitude}&category=${category}`);
+        const data = await res.json();
+        if (!res.ok) {
+          statusEl.textContent = data.error;
+          return;
+        }
+
+        statusEl.textContent = `${data.count} gevonden`;
+        for (const r of data.results) {
+          const li = document.createElement("li");
+          const name = document.createElement("span");
+          const dist = document.createElement("span");
+          name.textContent = `${r.place.name || "Naamloos"} (${categories[r.place.category]})`;
+          dist.textContent = `${r.distance} m`;
+          li.append(name, dist);
+          list.append(li);
+        }
+      }, () => {
+        statusEl.textContent = "Geen toegang tot je locatie.";
+      });
+    };
+  </script>
+</body>
+</html>

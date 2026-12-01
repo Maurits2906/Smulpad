@@ -13,9 +13,11 @@ import (
 
 const (
 	// BelgiumPBFURL is the OSM extract of Belgium on Geofabrik.
-	BelgiumPBFURL    = "https://download.geofabrik.de/europe/belgium-latest.osm.pbf"
-	sourceFileName   = "belgium-latest.osm.pbf"
-	filteredFileName = "smulpad-be.osm.pbf"
+	BelgiumPBFURL  = "https://download.geofabrik.de/europe/belgium-latest.osm.pbf"
+	sourceFileName = "belgium-latest.osm.pbf"
+
+	// FilteredFileName is the file FetchOSMData writes and LoadGraph reads.
+	FilteredFileName = "smulpad-be.osm.pbf"
 )
 
 // FetchOSMData downloads the OSM data of Belgium to dir and filters it with
@@ -30,7 +32,7 @@ func FetchOSMData(ctx context.Context, dir string) (string, error) {
 	}
 
 	source := filepath.Join(dir, sourceFileName)
-	filtered := filepath.Join(dir, filteredFileName)
+	filtered := filepath.Join(dir, FilteredFileName)
 
 	if err := methods.DownloadFile(ctx, BelgiumPBFURL, source); err != nil {
 		return "", fmt.Errorf("OSM-data ophalen: %w", err)

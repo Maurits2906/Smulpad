@@ -1,0 +1,209 @@
+openapi: 3.0.3
+info:
+  title: Smulpad API
+  version: 0.1.0
+  description: |
+    Smulpad zoekt de dichtstbijzijnde eetgelegenheden in België.
+
+    De afstand wordt **over de weg** berekend (niet hemelsbreed), voor de manier
+    waarop je je verplaatst: te voet, met de fiets of met de auto. Per
+    vervoersmiddel telt alleen het wegennet mee dat je mag gebruiken:
+
+    - **foot**: alle straten, voetpaden, trappen en fietspaden; geen autosnelwegen. Eenrichtingsverkeer geldt niet.
+    - **bike**: straten, fietspaden en paden; geen autosnelwegen, voetpaden of trappen. Eenrichtingsverkeer geldt, behalve waar fietsers uitgezonderd zijn.
+    - **car**: alle wegen voor auto's, met eenrichtingsverkeer. Voetgangerszones en voetpaden tellen niet.
+
+    Data: © [OpenStreetMap](https://www.openstreetmap.org/copyright)-bijdragers, via [Geofabrik](https://download.geofabrik.de/europe/belgium.html).
+servers:
+  - url: /
+security: [] # public API, no login needed
+
+paths:
+  /food/{mode}:
+    get:
+      operationId: searchFood
+      summary: Dichtstbijzijnde eetgelegenheden
+      description: |
+        Eetgelegenheden, gesorteerd van dichtbij naar ver. Met `category` kies je
+        welke soort; zonder `category` krijg je alles.
+      tags: [Zoeken]
+      parameters:
+        - $ref: "#/components/parameters/Mode"
+        - $ref: "#/components/parameters/Lat"
+        - $ref: "#/components/parameters/Lon"
+        - $ref: "#/components/parameters/Category"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/MaxDistance"
+      responses:
+        "200":
+          description: De gevonden zaken. `results` is leeg als er niets binnen `max_distance` ligt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: Het pad bestaat niet, bijvoorbeeld `/food` zonder `{mode}`.
+        "422":
+          $ref: "#/components/responses/NoRoadNearby"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  parameters:
+    Mode:
+      name: mode
+      in: path
+      required: true
+      description: Hoe je je verplaatst.
+      schema:
+        type: string
+        enum: [foot, bike, car]
+    Category:
+      name: category
+      in: query
+      description: |
+        Welke soort eetgelegenheid:
+
+        - `all`: alles (ook bakkers en delicatessenzaken)
+        - `ice_cream`: ijssalons
+        - `drinks`: cafés, bars en pubs
+        - `restaurant`: restaurants
+        - `fast_food`: fastfood en foodcourts
+      schema:
+        type: string
+        enum: [all, ice_cream, drinks, restaurant, fast_food]
+        default: all
+    Lat:
+      name: lat
+      in: query
+      required: true
+      description: Breedtegraad van je locatie.
+      schema:
+        type: number
+        minimum: -90
+        maximum: 90
+        example: 50.8467
+    Lon:
+      name: lon
+      in: query
+      required: true
+      description: Lengtegraad van je locatie.
+      schema:
+        type: number
+        minimum: -180
+        maximum: 180
+        example: 4.3525
+    Limit:
+      name: limit
+      in: query
+      description: Maximaal aantal resultaten.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 10
+    MaxDistance:
+      name: max_distance
+      in: query
+      description: |
+        Maximale afstand over de weg, in meter. De standaard hangt af van `mode`:
+        `foot` 2000, `bike` 5000, `car` 10000.
+      schema:
+        type: number
+        minimum: 1
+        maximum: 20000
+
+  responses:
+    BadRequest:
+      description: Een parameter ontbreekt of is ongeldig, of `{mode}` of `category` is onbekend.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: lat is required
+    NoRoadNearby:
+      description: Er is binnen 500 m van je locatie geen weg voor dit vervoersmiddel, bijvoorbeeld als je locatie in zee ligt.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: no road nearby for this mode
+    InternalError:
+      description: Onverwachte fout in de server.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: search failed
+
+  schemas:
+    SearchResponse:
+      type: object
+      required: [count, results]
+      properties:
+        count:
+          type: integer
+          description: Aantal resultaten.
+          example: 1
+        results:
+          type: array
+          description: Dichtstbijzijnde eerst.
+          items:
+            $ref: "#/components/schemas/Result"
+    Result:
+      type: object
+      required: [place, distance]
+      properties:
+        place:
+          $ref: "#/components/schemas/Place"
+        distance:
+          type: number
+          description: Afstand over de weg, in hele meter.
+          example: 86
+    Place:
+      type: object
+      required: [id, name, category, lat, lon]
+      properties:
+        id:
+          type: string
+          description: OpenStreetMap-id. Te bekijken op `https://www.openstreetmap.org/<id>`.
+          example: node/5113236920
+        name:
+          type: string
+          description: Naam; kan leeg zijn als die niet in OpenStreetMap staat.
+          example: La Friterie
+        category:
+          type: string
+          description: Soort eetgelegenheid (OpenStreetMap `amenity`- of `shop`-waarde).
+          enum: [restaurant, fast_food, cafe, bar, pub, food_court, ice_cream, bakery, deli]
+          example: fast_food
+        cuisine:
+          type: string
+          description: Keuken. Weggelaten als onbekend.
+          example: friture
+        opening_hours:
+          type: string
+          description: Openingsuren in [OpenStreetMap-formaat](https://wiki.openstreetmap.org/wiki/Key:opening_hours). Weggelaten als onbekend.
+          example: Mo-Su 11:30-23:00
+        website:
+          type: string
+          description: Website. Weggelaten als onbekend.
+          example: https://example.com
+        lat:
+          type: number
+          example: 50.8461655
+        lon:
+          type: number
+          example: 4.352039
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Wat er misging.
