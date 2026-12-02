@@ -35,7 +35,38 @@
       .controls { grid-template-columns: 1fr; }
     }
     ol { text-align: left; padding: 0; list-style: none; }
-    li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
+    li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee; }
+    li span { white-space: nowrap; }
+    li span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+    li button { padding: 6px 10px; font-size: 14px; white-space: nowrap; }
+    dialog {
+      box-sizing: border-box;
+      width: min(440px, calc(100% - 32px));
+      padding: 24px;
+      border: 0;
+      border-radius: 12px;
+      text-align: left;
+      color: inherit;
+    }
+    dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+    dialog h2 { margin: 0 0 16px; overflow-wrap: anywhere; }
+    dialog dl { margin: 0 0 20px; }
+    dialog dt { color: #666; font-size: 14px; }
+    dialog dd { margin: 0 0 12px; overflow-wrap: anywhere; white-space: pre-line; }
+    dialog a { color: #c23a1a; }
+    #info-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    #info-links a {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      color: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+    }
     #status { color: #666; }
   </style>
 </head>
@@ -70,6 +101,13 @@
   <p id="status"></p>
   <ol id="results"></ol>
 
+  <dialog id="info" aria-labelledby="info-name">
+    <h2 id="info-name"></h2>
+    <dl id="info-details"></dl>
+    <div id="info-links"></div>
+    <form method="dialog"><button>Sluiten</button></form>
+  </dialog>
+
   <script>
     const categories = {
       restaurant: "restaurant", fast_food: "fastfood", cafe: "café", bar: "bar", pub: "café",
@@ -78,6 +116,95 @@
     const statusEl = document.getElementById("status");
     const list = document.getElementById("results");
     const searchButton = document.getElementById("search");
+    const infoDialog = document.getElementById("info");
+    const infoName = document.getElementById("info-name");
+    const infoDetails = document.getElementById("info-details");
+    const infoLinks = document.getElementById("info-links");
+
+    // makeLink returns a link that opens in a new tab.
+    function makeLink(href, text) {
+      const a = document.createElement("a");
+      a.href = href;
+      a.textContent = text;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      return a;
+    }
+
+    // websiteLink turns a website from OSM into a link. Anyone can edit OSM,
+    // so only http(s) becomes clickable; anything else (like javascript:)
+    // stays plain text.
+    function websiteLink(website) {
+      if (!website) return "";
+      const url = /^[a-z][a-z0-9+.-]*:/i.test(website) ? website : `https://${website}`;
+      return /^https?:\/\//i.test(url) && URL.canParse(url) ? makeLink(url, website) : website;
+    }
+
+    // formatHours makes OSM opening hours readable: Dutch weekdays and one
+    // rule per line.
+    const weekdays = { Mo: "Ma", Tu: "Di", We: "Wo", Th: "Do", Fr: "Vr", Sa: "Za", Su: "Zo" };
+    function formatHours(hours) {
+      return hours
+        ?.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su)\b/g, (day) => weekdays[day])
+        .replace(/;\s*/g, "\n");
+    }
+
+    // logoLink returns a link with a logo from /static/ in front of the text.
+    function logoLink(href, text, file) {
+      const a = makeLink(href, text);
+      const logo = document.createElement("img");
+      logo.src = `/static/${file}`;
+      logo.alt = ""; // decorative, the text already says it
+      logo.width = logo.height = 20;
+      a.prepend(logo);
+      return a;
+    }
+
+    // mapLinks returns the map buttons of a place. Google Maps and Waze search
+    // by address, so they are left out when the address is unknown.
+    function mapLinks(place) {
+      const osm = logoLink(`https://www.openstreetmap.org/${place.id}`, "OpenStreetMap", "openstreetmap.svg");
+      if (!place.address) return [osm];
+
+      const address = encodeURIComponent(place.address);
+      return [
+        osm,
+        logoLink(`https://www.google.com/maps/search/?api=1&query=${address}`, "Google Maps", "google-maps.svg"),
+        logoLink(`https://waze.com/ul?q=${address}`, "Waze", "waze.svg"),
+      ];
+    }
+
+    // showInfo opens the dialog with everything the API returned for a result.
+    function showInfo({ place, distance }) {
+      const details = [
+        ["Soort", categories[place.category]],
+        ["Afstand", `${distance} m`],
+        ["Adres", place.address],
+        ["Keuken", place.cuisine?.split(";").map((c) => c.trim().replaceAll("_", " ")).join(", ")],
+        ["Openingsuren", formatHours(place.opening_hours)],
+        ["Website", websiteLink(place.website)],
+        ["Coördinaten", `${place.lat.toFixed(5)}, ${place.lon.toFixed(5)}`],
+      ].filter(([, value]) => value); // leave out what OSM doesn't know
+
+      infoName.textContent = place.name || "Naamloos";
+      infoDetails.replaceChildren(...details.flatMap(([label, value]) => {
+        const dt = document.createElement("dt");
+        const dd = document.createElement("dd");
+        dt.textContent = label;
+        dd.append(value);
+        return [dt, dd];
+      }));
+      infoLinks.replaceChildren(...mapLinks(place));
+      infoDialog.showModal();
+    }
+
+    // Close the dialog on a click outside it (on the backdrop).
+    infoDialog.onclick = (event) => {
+      const box = infoDialog.getBoundingClientRect();
+      const inside = event.clientX >= box.left && event.clientX <= box.right &&
+        event.clientY >= box.top && event.clientY <= box.bottom;
+      if (event.target === infoDialog && !inside) infoDialog.close();
+    };
 
     // blockFor disables the search button and counts down until the API
     // allows searching again.
@@ -131,7 +258,12 @@
           const dist = document.createElement("span");
           name.textContent = `${r.place.name || "Naamloos"} (${categories[r.place.category]})`;
           dist.textContent = `${r.distance} m`;
-          li.append(name, dist);
+          const info = document.createElement("button");
+          info.type = "button";
+          info.textContent = "Meer info";
+          info.setAttribute("aria-label", `Meer info over ${r.place.name || "naamloze zaak"}`);
+          info.onclick = () => showInfo(r);
+          li.append(name, dist, info);
           list.append(li);
         }
       }, () => {

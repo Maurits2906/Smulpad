@@ -74,9 +74,10 @@ func Haversine(lat1, lon1, lat2, lon2 float64) float64 {
 
 // Place is a place to eat (restaurant, cafe, bakery, ...).
 type Place struct {
-	ID           string  `json:"id"`       // OSM id, e.g. "node/123" or "way/456"
-	Name         string  `json:"name"`     // may be empty
-	Category     string  `json:"category"` // OSM amenity/shop value, e.g. "restaurant"
+	ID           string  `json:"id"`                // OSM id, e.g. "node/123" or "way/456"
+	Name         string  `json:"name"`              // may be empty
+	Category     string  `json:"category"`          // OSM amenity/shop value, e.g. "restaurant"
+	Address      string  `json:"address,omitempty"` // e.g. "Grote Markt 1, 1000 Brussel"
 	Cuisine      string  `json:"cuisine,omitempty"`
 	OpeningHours string  `json:"opening_hours,omitempty"`
 	Website      string  `json:"website,omitempty"`

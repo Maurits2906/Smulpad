@@ -203,6 +203,10 @@ components:
           description: Soort eetgelegenheid (OpenStreetMap `amenity`- of `shop`-waarde).
           enum: [restaurant, fast_food, cafe, bar, pub, food_court, ice_cream, bakery, deli]
           example: fast_food
+        address:
+          type: string
+          description: Adres, voor zover ingevuld in OpenStreetMap. Weggelaten als de straat onbekend is.
+          example: Grote Markt 1, 1000 Brussel
         cuisine:
           type: string
           description: Keuken. Weggelaten als onbekend.

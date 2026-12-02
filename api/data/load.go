@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/paulmach/osm"
@@ -149,12 +150,29 @@ func newPlace(id, category string, tags osm.Tags, lat, lon float64) methods.Plac
 		ID:           id,
 		Name:         tags.Find("name"),
 		Category:     category,
+		Address:      address(tags),
 		Cuisine:      tags.Find("cuisine"),
 		OpeningHours: tags.Find("opening_hours"),
 		Website:      tags.Find("website"),
 		Lat:          lat,
 		Lon:          lon,
 	}
+}
+
+// address formats the addr:* tags as "street number, postcode city". Parts
+// that are missing in OSM are left out; without a street it returns "",
+// because a loose house number or city is not a usable address.
+func address(tags osm.Tags) string {
+	street := tags.Find("addr:street")
+	if street == "" {
+		return ""
+	}
+	line := strings.TrimSpace(street + " " + tags.Find("addr:housenumber"))
+	city := strings.TrimSpace(tags.Find("addr:postcode") + " " + tags.Find("addr:city"))
+	if city == "" {
+		return line
+	}
+	return line + ", " + city
 }
 
 // centre returns the average coordinate of a way's nodes, used as the
