@@ -7,40 +7,40 @@
 
 <h1 align="center">Smulpad</h1>
 
-Smulpad is een API geschreven in Go die op basis van je locatie de dichtstbijzijnde restaurants zoekt. Stuur je coördinaten mee en Smulpad geeft een lijst met restaurants in de buurt terug, gesorteerd op afstand.
+Smulpad is an API written in Go that finds the nearest restaurants based on your location. Send your coordinates and Smulpad returns a list of nearby restaurants, sorted by distance.
 
 <p align="center">
-  <img src="mascotte.png" alt="Smulpad-mascotte: een Go-gopher die een hamburger eet" width="250">
+  <img src="mascotte.png" alt="Smulpad mascot: a Go gopher eating a hamburger" width="250">
 </p>
 
-## Lokaal starten
+## Run locally
 
-Nodig: [Go](https://go.dev/dl/) 1.23+ en [osmium-tool](https://osmcode.org/osmium-tool/) (`brew install go osmium-tool`).
+Requirements: [Go](https://go.dev/dl/) 1.23+ and [osmium-tool](https://osmcode.org/osmium-tool/) (`brew install go osmium-tool`).
 
 ```sh
 CGO_ENABLED=0 go run .
 ```
 
-De eerste start downloadt de kaart van België en duurt ongeveer 25 minuten. Daarna start de API in enkele seconden.
+The first start downloads the map of Belgium and takes about 25 minutes. After that, the API starts in a few seconds.
 
-Probeer het uit:
+Try it out:
 
 ```sh
 curl "http://localhost:8080/food/foot?lat=50.8467&lon=4.3525"
 ```
 
-Alle endpoints staan in de Swagger-docs: [http://localhost:8080/docs](http://localhost:8080/docs)
+All endpoints are listed in the Swagger docs: [http://localhost:8080/docs](http://localhost:8080/docs)
 
-## Deploy Docker
+## Deploy with Docker
 
-Nodig: [Docker](https://www.docker.com/products/docker-desktop/).
+Requirements: [Docker](https://www.docker.com/products/docker-desktop/).
 
 ```sh
 docker compose up --build
 ```
 
-De kaartdata komt in de map `data/` op je computer. Heb je Smulpad al eens lokaal gestart, dan gebruikt Docker die data meteen; anders volgt eerst de download van ongeveer 25 minuten.
+The map data is stored in the `data/` folder on your computer. If you have already run Smulpad locally, Docker uses that data right away; otherwise the download of about 25 minutes comes first.
 
-De data wordt elke dag automatisch opnieuw opgehaald, terwijl de API blijft draaien. Het tijdstip stel je in met `DATA_REFRESH_TIME` (bv. `"04:00"`) in `compose.yaml`; de tijdzone met `TZ`. Laat `DATA_REFRESH_TIME` leeg om dit uit te zetten.
+The data is downloaded again automatically every day, while the API keeps running. Set the time with `DATA_REFRESH_TIME` (e.g. `"04:00"`) in `compose.yaml`, and the time zone with `TZ`. Leave `DATA_REFRESH_TIME` empty to turn this off.
 
-De API is alleen bereikbaar vanaf de computer waarop Docker draait. Zet er een reverse proxy met HTTPS voor om Smulpad online te zetten. Die proxy moet het IP-adres van de bezoeker achteraan in de header `X-Forwarded-For` zetten. Stel met `TRUSTED_PROXIES` in `compose.yaml` in welke proxy's vertrouwd worden, zodat de limiet per bezoeker geldt.
+The API is only reachable from the computer Docker runs on. To put Smulpad online, place a reverse proxy with HTTPS in front of it. The proxy must add the visitor's IP address to the end of the `X-Forwarded-For` header. Use `TRUSTED_PROXIES` in `compose.yaml` to set which proxies are trusted, so that the rate limit applies per visitor.

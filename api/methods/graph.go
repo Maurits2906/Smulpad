@@ -111,6 +111,10 @@ type Graph struct {
 
 	// placesAt[mode][node] are the places attached to that node for that mode.
 	placesAt map[Mode]map[int32][]snappedPlace
+
+	// placeTrees[category] holds the locations of the places of a category,
+	// and placeTrees[""] those of all places.
+	placeTrees map[string]placeTree
 }
 
 // snappedPlace is a place attached to a road node.
@@ -234,6 +238,18 @@ func (b *GraphBuilder) Build() *Graph {
 			}
 		}
 		g.placesAt[mode] = atNode
+	}
+
+	// Step 7: make the trees that tell a search how far the closest place is.
+	points := make(map[string][]point)
+	for _, p := range g.Places {
+		at := pointOf(p.Lat, p.Lon)
+		points[""] = append(points[""], at)
+		points[p.Category] = append(points[p.Category], at)
+	}
+	g.placeTrees = make(map[string]placeTree)
+	for category, pts := range points {
+		g.placeTrees[category] = newPlaceTree(pts)
 	}
 
 	return g
