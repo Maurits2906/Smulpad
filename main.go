@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"time"
+	_ "time/tzdata" // the Docker image has no time zone data, needed for TZ
 
 	"Maurits2906/Smulpad/api/data"
 	"Maurits2906/Smulpad/api/endpoints"
@@ -26,6 +28,9 @@ var openAPISpec []byte
 func main() {
 	ctx := context.Background()
 
+	// Check this first, so a typo shows up before the long download.
+	refreshAt, refreshDaily := envTimeOfDay("DATA_REFRESH_TIME")
+
 	// Fetch the OSM data only if we don't have it yet (takes ~25 minutes).
 	path := filepath.Join(dataDir, data.FilteredFileName)
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
@@ -36,11 +41,20 @@ func main() {
 	}
 
 	log.Println("loading", path)
-	graph, err := data.LoadGraph(ctx, path)
+	loaded, err := data.LoadGraph(ctx, path)
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("loaded %d places", len(graph.Places))
+	log.Printf("loaded %d places", len(loaded.Places))
+
+	// The graph is swapped for a new one by the daily refresh, while searches
+	// are running.
+	var graph atomic.Pointer[methods.Graph]
+	graph.Store(loaded)
+	loaded = nil // don't keep the first graph in memory after a refresh
+	if refreshDaily {
+		go data.RefreshDaily(ctx, dataDir, refreshAt, &graph)
+	}
 
 	// Limit searches per IP address. Pages, images and docs stay unlimited.
 	limiter := methods.NewRateLimiter(
@@ -52,7 +66,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", endpoints.Home)
 	mux.Handle("GET /static/", endpoints.Static)
-	mux.Handle("GET /food/{mode}", limiter.Middleware(endpoints.Food(graph)))
+	mux.Handle("GET /food/{mode}", limiter.Middleware(endpoints.Food(graph.Load)))
 	mux.HandleFunc("GET /docs", endpoints.Docs)
 	mux.HandleFunc("GET /docs/openapi.yaml", endpoints.OpenAPISpec(openAPISpec))
 
@@ -81,4 +95,18 @@ func envInt(key string, def int) int {
 		log.Fatalf("%s must be a positive whole number, got %q", key, v)
 	}
 	return n
+}
+
+// envTimeOfDay returns the environment variable key as a time of day (HH:MM),
+// or false if it is not set.
+func envTimeOfDay(key string) (time.Time, bool) {
+	v := os.Getenv(key)
+	if v == "" {
+		return time.Time{}, false
+	}
+	t, err := time.Parse("15:04", v)
+	if err != nil {
+		log.Fatalf("%s must be a time like 04:00, got %q", key, v)
+	}
+	return t, true
 }

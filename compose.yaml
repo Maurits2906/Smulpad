@@ -11,6 +11,11 @@ services:
       RATE_LIMIT_BURST: "10"
       # An IP address that goes over the limit is blocked for this many minutes.
       RATE_LIMIT_BLOCK_MINUTES: "3"
+      # Time (HH:MM) at which the OSM data is downloaded again every day. The API
+      # keeps running meanwhile. Leave empty ("") to turn this off.
+      DATA_REFRESH_TIME: "04:00"
+      # Time zone of DATA_REFRESH_TIME.
+      TZ: "Europe/Brussels"
     volumes:
       # Keep the OSM data on the host, so the ~25 minute download only
       # happens once (and an existing local download is reused).

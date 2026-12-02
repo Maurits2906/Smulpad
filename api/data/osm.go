@@ -33,11 +33,15 @@ func FetchOSMData(ctx context.Context, dir string) (string, error) {
 
 	source := filepath.Join(dir, sourceFileName)
 	filtered := filepath.Join(dir, FilteredFileName)
+	// Filter to a temporary file first, so a failed refresh never damages the
+	// existing data. osmium needs the .osm.pbf extension.
+	tmp := filepath.Join(dir, "tmp-"+FilteredFileName)
 
 	if err := methods.DownloadFile(ctx, BelgiumPBFURL, source); err != nil {
 		return "", fmt.Errorf("OSM-data ophalen: %w", err)
 	}
 	defer os.Remove(source)
+	defer os.Remove(tmp) // no-op after a successful rename
 
 	// Keep the roads we route over and the places to eat. The lists live in
 	// load.go, so the filter and the loader always agree.
@@ -45,12 +49,15 @@ func FetchOSMData(ctx context.Context, dir string) (string, error) {
 		"w/highway="+strings.Join(routableHighways, ","),
 		"nwr/amenity="+strings.Join(foodAmenities, ","),
 		"nwr/shop="+strings.Join(foodShops, ","),
-		"-o", filtered, "--overwrite",
+		"-o", tmp, "--overwrite",
 	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("osmium tags-filter: %w", err)
+	}
+	if err := os.Rename(tmp, filtered); err != nil {
+		return "", fmt.Errorf("bestand verplaatsen: %w", err)
 	}
 
 	return filtered, nil

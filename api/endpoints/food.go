@@ -20,7 +20,10 @@ var foodCategories = map[string][]string{
 // Food handles GET /food/{mode}: the nearest places to eat, measured over
 // the road for foot, bike or car, optionally filtered with ?category=.
 // See docs/openapi.yaml for the parameters.
-func Food(g *methods.Graph) http.HandlerFunc {
+//
+// graph returns the current graph; it is called for every request, because
+// the daily refresh replaces the graph.
+func Food(graph func() *methods.Graph) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		category := r.URL.Query().Get("category")
 		if category == "" {
@@ -34,6 +37,6 @@ func Food(g *methods.Graph) http.HandlerFunc {
 			return
 		}
 
-		searchHandler(g, categories)(w, r)
+		searchHandler(graph(), categories)(w, r)
 	}
 }
