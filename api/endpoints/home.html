@@ -24,6 +24,7 @@
     }
     select { border: 1px solid #ccc; background: #fff; min-width: 0; }
     button { border: 0; background: #eb4a26; color: #fff; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     .controls {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -76,8 +77,31 @@
     };
     const statusEl = document.getElementById("status");
     const list = document.getElementById("results");
+    const searchButton = document.getElementById("search");
 
-    document.getElementById("search").onclick = () => {
+    // blockFor disables the search button and counts down until the API
+    // allows searching again.
+    function blockFor(seconds) {
+      const until = Date.now() + seconds * 1000;
+      searchButton.disabled = true;
+
+      const tick = () => {
+        const left = Math.ceil((until - Date.now()) / 1000);
+        if (left <= 0) {
+          clearInterval(timer);
+          searchButton.disabled = false;
+          statusEl.textContent = "Je kunt weer zoeken.";
+          return;
+        }
+        const minutes = Math.floor(left / 60);
+        const secs = String(left % 60).padStart(2, "0");
+        statusEl.textContent = `Te veel zoekopdrachten. Probeer opnieuw over ${minutes}:${secs}.`;
+      };
+      const timer = setInterval(tick, 1000);
+      tick();
+    }
+
+    searchButton.onclick = () => {
       statusEl.textContent = "Locatie bepalen…";
       list.replaceChildren();
 
@@ -91,6 +115,10 @@
         if (maxKm) params.set("max_km", maxKm); // empty: the API uses the default for this mode
         const res = await fetch(`/food/${mode}?${params}`);
         const data = await res.json();
+        if (res.status === 429) {
+          blockFor(Number(res.headers.get("Retry-After")) || 60);
+          return;
+        }
         if (!res.ok) {
           statusEl.textContent = data.error;
           return;

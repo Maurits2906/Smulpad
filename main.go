@@ -8,9 +8,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"time"
 
 	"Maurits2906/Smulpad/api/data"
 	"Maurits2906/Smulpad/api/endpoints"
+	"Maurits2906/Smulpad/api/methods"
 )
 
 const dataDir = "data"
@@ -39,10 +42,17 @@ func main() {
 	}
 	log.Printf("loaded %d places", len(graph.Places))
 
+	// Limit searches per IP address. Pages, images and docs stay unlimited.
+	limiter := methods.NewRateLimiter(
+		envInt("RATE_LIMIT_PER_MINUTE", 60),
+		envInt("RATE_LIMIT_BURST", 10),
+		time.Duration(envInt("RATE_LIMIT_BLOCK_MINUTES", 5))*time.Minute,
+	)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", endpoints.Home)
 	mux.Handle("GET /static/", endpoints.Static)
-	mux.HandleFunc("GET /food/{mode}", endpoints.Food(graph))
+	mux.Handle("GET /food/{mode}", limiter.Middleware(endpoints.Food(graph)))
 	mux.HandleFunc("GET /docs", endpoints.Docs)
 	mux.HandleFunc("GET /docs/openapi.yaml", endpoints.OpenAPISpec(openAPISpec))
 
@@ -57,4 +67,18 @@ func envOr(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// envInt returns the environment variable key as a positive whole number,
+// or def if it is not set.
+func envInt(key string, def int) int {
+	v := os.Getenv(key)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		log.Fatalf("%s must be a positive whole number, got %q", key, v)
+	}
+	return n
 }

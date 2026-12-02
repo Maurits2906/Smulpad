@@ -47,6 +47,8 @@ paths:
           description: Het pad bestaat niet, bijvoorbeeld `/food` zonder `{mode}`.
         "422":
           $ref: "#/components/responses/NoRoadNearby"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -133,6 +135,24 @@ components:
             $ref: "#/components/schemas/Error"
           example:
             error: no road nearby for this mode
+    TooManyRequests:
+      description: |
+        Te veel zoekopdrachten vanaf je IP-adres. Standaard mag je gemiddeld 60
+        zoekopdrachten per minuut doen, met pieken tot 10 tegelijk. Ga je daarover,
+        dan is je IP-adres 5 minuten geblokkeerd: elke zoekopdracht in die tijd
+        krijgt deze fout.
+      headers:
+        Retry-After:
+          description: Aantal seconden tot je weer mag zoeken.
+          schema:
+            type: integer
+            example: 300
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: te veel zoekopdrachten, probeer opnieuw over 300 seconden
     InternalError:
       description: Onverwachte fout in de server.
       content:

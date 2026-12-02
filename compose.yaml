@@ -6,6 +6,11 @@ services:
       - "8080:8080"
     environment:
       PORT: "8080"
+      # Searches per IP address: on average 60 per minute, at most 10 at once.
+      RATE_LIMIT_PER_MINUTE: "60"
+      RATE_LIMIT_BURST: "10"
+      # An IP address that goes over the limit is blocked for this many minutes.
+      RATE_LIMIT_BLOCK_MINUTES: "3"
     volumes:
       # Keep the OSM data on the host, so the ~25 minute download only
       # happens once (and an existing local download is reused).

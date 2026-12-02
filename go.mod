@@ -1,8 +1,11 @@
 module Maurits2906/Smulpad
 
-go 1.23
+go 1.23.0
 
-require github.com/paulmach/osm v0.9.0
+require (
+	github.com/paulmach/osm v0.9.0
+	golang.org/x/time v0.11.0
+)
 
 require (
 	github.com/DataDog/czlib v0.0.0-20240814115052-86a9592b3985 // indirect
