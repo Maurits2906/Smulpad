@@ -3,7 +3,9 @@ services:
     build: .
     image: smulpad
     ports:
-      - "8080:8080"
+      # Only reachable from this machine; put a reverse proxy with HTTPS in
+      # front of it to go online.
+      - "127.0.0.1:8080:8080"
     environment:
       PORT: "8080"
       # Searches per IP address: on average 60 per minute, at most 10 at once.
@@ -11,6 +13,12 @@ services:
       RATE_LIMIT_BURST: "10"
       # An IP address that goes over the limit is blocked for this many minutes.
       RATE_LIMIT_BLOCK_MINUTES: "3"
+      # Reverse proxies (IP addresses or networks, separated by commas) whose
+      # X-Forwarded-For header is believed, so visitors behind the proxy are
+      # limited one by one. A proxy on this machine reaches the container from
+      # a Docker network, normally in this range. Leave empty ("") if you open
+      # the port above to the outside, or visitors may be able to fake their IP.
+      TRUSTED_PROXIES: "172.16.0.0/12"
       # Time (HH:MM) at which the OSM data is downloaded again every day. The API
       # keeps running meanwhile. Leave empty ("") to turn this off.
       DATA_REFRESH_TIME: "04:00"

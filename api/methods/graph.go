@@ -52,6 +52,11 @@ const (
 	// that is roughly 550 m north-south and 350 m east-west.
 	gridCellDegrees = 0.005
 
+	// maxSnapRings is how many rings of grid cells nearest searches at most.
+	// Belgium needs 2; 10 is enough up to 84 degrees north or south. Closer to
+	// the poles the cells become so narrow that the search would never end.
+	maxSnapRings = 10
+
 	// minComponentSize is the smallest piece of connected road network a
 	// mode may start from or attach places to. Smaller pieces (a parking lot
 	// inside a pedestrian zone, a cut-off driveway) lead nowhere.
@@ -297,7 +302,7 @@ func (g *Graph) nearest(lat, lon float64, mode Mode, k int) []nearbyNode {
 	cx, cy := cellOf(lat, lon)
 	var best []nearbyNode // the k closest so far, sorted
 
-	for ring := int32(0); ; ring++ {
+	for ring := int32(0); ring <= maxSnapRings; ring++ {
 		for x := cx - ring; x <= cx+ring; x++ {
 			for y := cy - ring; y <= cy+ring; y++ {
 				// Only the border of the ring; the inside was done in earlier rings.
@@ -322,9 +327,10 @@ func (g *Graph) nearest(lat, lon float64, mode Mode, k int) []nearbyNode {
 		// Every node in a later ring is at least this far away.
 		minNextDistance := float64(ring) * cellMeters
 		if minNextDistance > maxSnapMeters || (len(best) == k && best[k-1].distance <= minNextDistance) {
-			return best
+			break
 		}
 	}
+	return best
 }
 
 func cellOf(lat, lon float64) (x, y int32) {

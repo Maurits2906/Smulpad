@@ -1,5 +1,5 @@
 # Build stage: compile the API to a single static binary.
-FROM golang:1.23-bookworm AS build
+FROM golang:1.27-bookworm AS build
 
 WORKDIR /src
 

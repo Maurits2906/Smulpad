@@ -3,9 +3,11 @@ package methods
 import (
 	"fmt"
 	"math"
-	"net"
 	"net/http"
+	"net/netip"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,6 +31,7 @@ type RateLimiter struct {
 	limit    rate.Limit
 	burst    int
 	blockFor time.Duration
+	proxies  []netip.Prefix // reverse proxies whose X-Forwarded-For we believe
 
 	mu       sync.Mutex
 	visitors map[string]*visitor
@@ -42,12 +45,14 @@ type visitor struct {
 
 // NewRateLimiter allows perMinute requests per minute per IP address, with
 // bursts of up to burst requests at once. An IP address that goes over the
-// limit is blocked for blockFor.
-func NewRateLimiter(perMinute, burst int, blockFor time.Duration) *RateLimiter {
+// limit is blocked for blockFor. proxies are the addresses of our own reverse
+// proxies, see clientIP; it may be empty.
+func NewRateLimiter(perMinute, burst int, blockFor time.Duration, proxies []netip.Prefix) *RateLimiter {
 	rl := &RateLimiter{
 		limit:    rate.Limit(float64(perMinute) / 60),
 		burst:    burst,
 		blockFor: blockFor,
+		proxies:  proxies,
 		visitors: make(map[string]*visitor),
 	}
 	go rl.cleanup()
@@ -59,7 +64,7 @@ func NewRateLimiter(perMinute, burst int, blockFor time.Duration) *RateLimiter {
 // reaching the handler.
 func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ok, wait := rl.allow(clientIP(r), time.Now()); !ok {
+		if ok, wait := rl.allow(visitorKey(clientIP(r, rl.proxies)), time.Now()); !ok {
 			seconds := int(math.Ceil(wait.Seconds()))
 			w.Header().Set("Retry-After", strconv.Itoa(seconds))
 			WriteError(w, http.StatusTooManyRequests,
@@ -109,14 +114,44 @@ func (rl *RateLimiter) cleanup() {
 	}
 }
 
-// clientIP returns the IP address of the client, without the port.
+// clientIP returns the IP address of the client, or the zero Addr if it is
+// unknown.
 //
-// It deliberately ignores the X-Forwarded-For header: clients can set it to
-// anything, which would let them dodge the limit.
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+// Clients can set the X-Forwarded-For header to anything, which would let
+// them dodge the limit. So it is only used when the request comes from one of
+// our own proxies. Every proxy adds the address it got the request from at
+// the end, so the last address that is not a proxy of ours is the client;
+// everything before it can be made up.
+func clientIP(r *http.Request, proxies []netip.Prefix) netip.Addr {
+	remote, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		return netip.Addr{}
 	}
-	return host
+	ip := remote.Addr().Unmap()
+
+	forwarded := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for _, s := range slices.Backward(forwarded) {
+		if !isProxy(ip, proxies) {
+			break
+		}
+		next, err := netip.ParseAddr(strings.TrimSpace(s))
+		if err != nil {
+			break
+		}
+		ip = next.Unmap()
+	}
+	return ip
+}
+
+func isProxy(ip netip.Addr, proxies []netip.Prefix) bool {
+	return slices.ContainsFunc(proxies, func(p netip.Prefix) bool { return p.Contains(ip.WithZone("")) })
+}
+
+// visitorKey returns the key under which an IP address is limited. An IPv6
+// user usually gets a whole /64 network, so that counts as one visitor.
+func visitorKey(ip netip.Addr) string {
+	if ip.Is6() {
+		return netip.PrefixFrom(ip.WithZone(""), 64).Masked().String()
+	}
+	return ip.String()
 }

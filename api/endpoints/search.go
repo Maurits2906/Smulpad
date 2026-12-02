@@ -112,7 +112,9 @@ func parseFloat(q url.Values, name string, def, lo, hi float64) (float64, error)
 	}
 
 	v, err := strconv.ParseFloat(s, 64)
-	if err != nil || v < lo || v > hi {
+	// Written as "not inside", because NaN is never smaller or larger than
+	// anything and would pass a check like v < lo || v > hi.
+	if err != nil || !(v >= lo && v <= hi) {
 		return 0, fmt.Errorf("%s must be a number between %g and %g", name, lo, hi)
 	}
 	return v, nil

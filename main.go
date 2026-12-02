@@ -6,9 +6,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 	_ "time/tzdata" // the Docker image has no time zone data, needed for TZ
@@ -30,6 +32,7 @@ func main() {
 
 	// Check this first, so a typo shows up before the long download.
 	refreshAt, refreshDaily := envTimeOfDay("DATA_REFRESH_TIME")
+	trustedProxies := envPrefixes("TRUSTED_PROXIES")
 
 	// Fetch the OSM data only if we don't have it yet (takes ~25 minutes).
 	path := filepath.Join(dataDir, data.FilteredFileName)
@@ -61,6 +64,7 @@ func main() {
 		envInt("RATE_LIMIT_PER_MINUTE", 60),
 		envInt("RATE_LIMIT_BURST", 10),
 		time.Duration(envInt("RATE_LIMIT_BLOCK_MINUTES", 5))*time.Minute,
+		trustedProxies,
 	)
 
 	mux := http.NewServeMux()
@@ -72,7 +76,16 @@ func main() {
 
 	addr := ":" + envOr("PORT", "8080")
 	log.Println("listening on", addr)
-	log.Fatal(http.ListenAndServe(addr, mux))
+	// The timeouts stop slow clients from keeping connections open forever.
+	server := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	log.Fatal(server.ListenAndServe())
 }
 
 // envOr returns the environment variable key, or def if it is not set.
@@ -109,4 +122,26 @@ func envTimeOfDay(key string) (time.Time, bool) {
 		log.Fatalf("%s must be a time like 04:00, got %q", key, v)
 	}
 	return t, true
+}
+
+// envPrefixes returns the environment variable key as a list of networks or
+// IP addresses, separated by commas (e.g. "172.16.0.0/12, 10.0.0.5").
+func envPrefixes(key string) []netip.Prefix {
+	var prefixes []netip.Prefix
+	for _, s := range strings.Split(os.Getenv(key), ",") {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if ip, err := netip.ParseAddr(s); err == nil {
+			prefixes = append(prefixes, netip.PrefixFrom(ip, ip.BitLen()))
+			continue
+		}
+		prefix, err := netip.ParsePrefix(s)
+		if err != nil {
+			log.Fatalf("%s must be a list like 172.16.0.0/12,10.0.0.5, got %q", key, s)
+		}
+		prefixes = append(prefixes, prefix)
+	}
+	return prefixes
 }
