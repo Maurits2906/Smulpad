@@ -68,34 +68,42 @@
       text-decoration: none;
     }
     #status { color: #666; }
+    .language { display: flex; width: fit-content; margin-left: auto; border: 1px solid #ccc; border-radius: 8px; overflow: hidden; }
+    .language button { padding: 6px 12px; border-radius: 0; background: #fff; color: #666; font-size: 14px; }
+    .language button:focus-visible { outline-offset: -3px; }
+    .language button[aria-pressed="true"] { background: #eb4a26; color: #fff; }
   </style>
 </head>
 <body>
+  <div class="language" role="group" aria-label="Taal / Language">
+    <button type="button" data-language="nl" lang="nl" aria-label="NL, Nederlands" aria-pressed="true">NL</button>
+    <button type="button" data-language="en" lang="en" aria-label="EN, English" aria-pressed="false">EN</button>
+  </div>
   <img src="/static/mascotte.png" alt="Smulpad-mascotte" width="160">
   <h1>Smul<span>pad</span></h1>
 
   <div class="controls">
     <select id="category">
-      <option value="all">Alles</option>
-      <option value="ice_cream">IJs</option>
-      <option value="drinks">Drinken</option>
-      <option value="restaurant">Restaurant</option>
-      <option value="fast_food">Fastfood</option>
+      <option value="all" data-text="all">Alles</option>
+      <option value="ice_cream" data-text="iceCream">IJs</option>
+      <option value="drinks" data-text="drinks">Drinken</option>
+      <option value="restaurant" data-text="restaurant">Restaurant</option>
+      <option value="fast_food" data-text="fastFood">Fastfood</option>
     </select>
     <select id="mode">
-      <option value="foot">Te voet</option>
-      <option value="bike">Fiets</option>
-      <option value="car">Auto</option>
+      <option value="foot" data-text="foot">Te voet</option>
+      <option value="bike" data-text="bike">Fiets</option>
+      <option value="car" data-text="car">Auto</option>
     </select>
     <select id="max-km">
-      <option value="">Standaard km</option>
+      <option value="" data-text="defaultKm">Standaard km</option>
       <option value="1">Max 1 km</option>
       <option value="2">Max 2 km</option>
       <option value="5">Max 5 km</option>
       <option value="10">Max 10 km</option>
       <option value="20">Max 20 km</option>
     </select>
-    <button id="search">Zoek eten in de buurt</button>
+    <button id="search" data-text="search">Zoek eten in de buurt</button>
   </div>
 
   <p id="status"></p>
@@ -105,21 +113,110 @@
     <h2 id="info-name"></h2>
     <dl id="info-details"></dl>
     <div id="info-links"></div>
-    <form method="dialog"><button>Sluiten</button></form>
+    <form method="dialog"><button data-text="close">Sluiten</button></form>
   </dialog>
 
   <script>
-    const categories = {
-      restaurant: "restaurant", fast_food: "fastfood", cafe: "café", bar: "bar", pub: "café",
-      food_court: "foodcourt", ice_cream: "ijs", bakery: "bakker", deli: "delicatessen",
+    // All texts of the page per language. Elements with data-text="key" get
+    // the text with that key. To add a text, add it to both languages.
+    const translations = {
+      nl: {
+        all: "Alles", iceCream: "IJs", drinks: "Drinken", restaurant: "Restaurant", fastFood: "Fastfood",
+        foot: "Te voet", bike: "Fiets", car: "Auto",
+        defaultKm: "Standaard km",
+        search: "Zoek eten in de buurt",
+        close: "Sluiten",
+        moreInfo: "Meer info",
+        moreInfoAbout: (name) => `Meer info over ${name || "naamloze zaak"}`,
+        unnamed: "Naamloos",
+        type: "Soort", distance: "Afstand", address: "Adres", cuisine: "Keuken",
+        openingHours: "Openingsuren", website: "Website", coordinates: "Coördinaten",
+        locating: "Locatie bepalen…",
+        noLocation: "Geen toegang tot je locatie.",
+        noRoad: "Geen weg in de buurt voor dit vervoermiddel.",
+        found: (count) => `${count} gevonden`,
+        tooMany: (time) => `Te veel zoekopdrachten. Probeer opnieuw over ${time}.`,
+        searchAgain: "Je kunt weer zoeken.",
+        categories: {
+          restaurant: "restaurant", fast_food: "fastfood", cafe: "café", bar: "bar", pub: "café",
+          food_court: "foodcourt", ice_cream: "ijs", bakery: "bakker", deli: "delicatessen",
+        },
+        weekdays: { Mo: "Ma", Tu: "Di", We: "Wo", Th: "Do", Fr: "Vr", Sa: "Za", Su: "Zo" },
+      },
+      en: {
+        all: "Everything", iceCream: "Ice cream", drinks: "Drinks", restaurant: "Restaurant", fastFood: "Fast food",
+        foot: "On foot", bike: "Bike", car: "Car",
+        defaultKm: "Default km",
+        search: "Find food nearby",
+        close: "Close",
+        moreInfo: "More info",
+        moreInfoAbout: (name) => `More info about ${name || "unnamed place"}`,
+        unnamed: "Unnamed",
+        type: "Type", distance: "Distance", address: "Address", cuisine: "Cuisine",
+        openingHours: "Opening hours", website: "Website", coordinates: "Coordinates",
+        locating: "Finding your location…",
+        noLocation: "No access to your location.",
+        noRoad: "No road nearby for this way of travelling.",
+        found: (count) => `${count} found`,
+        tooMany: (time) => `Too many searches. Try again in ${time}.`,
+        searchAgain: "You can search again.",
+        categories: {
+          restaurant: "restaurant", fast_food: "fast food", cafe: "café", bar: "bar", pub: "pub",
+          food_court: "food court", ice_cream: "ice cream", bakery: "bakery", deli: "deli",
+        },
+        weekdays: {}, // OSM already uses the English abbreviations
+      },
     };
+    let t; // the texts of the current language, set by setLanguage
+
     const statusEl = document.getElementById("status");
     const list = document.getElementById("results");
+    const languageButtons = document.querySelectorAll("[data-language]");
     const searchButton = document.getElementById("search");
     const infoDialog = document.getElementById("info");
     const infoName = document.getElementById("info-name");
     const infoDetails = document.getElementById("info-details");
     const infoLinks = document.getElementById("info-links");
+
+    // setStatus shows a message. text is a function, so the message can be
+    // shown again when the language changes.
+    let statusText = () => "";
+    function setStatus(text) {
+      statusText = text;
+      statusEl.textContent = text();
+    }
+
+    // setLanguage shows the whole page in the given language ("nl" or "en").
+    function setLanguage(language) {
+      t = translations[language];
+      document.documentElement.lang = language;
+      for (const el of document.querySelectorAll("[data-text]")) el.textContent = t[el.dataset.text];
+
+      // Highlight the current language in the toggle.
+      for (const button of languageButtons) {
+        button.setAttribute("aria-pressed", button.dataset.language === language);
+      }
+
+      setStatus(statusText);
+      showResults();
+    }
+
+    for (const button of languageButtons) {
+      button.onclick = () => {
+        // Storage can be turned off; then the choice just isn't remembered.
+        try { localStorage.setItem("language", button.dataset.language); } catch {}
+        setLanguage(button.dataset.language);
+      };
+    }
+
+    // startLanguage returns the language chosen earlier, or else Dutch for
+    // Dutch browsers and English for all others.
+    function startLanguage() {
+      let saved;
+      try { saved = localStorage.getItem("language"); } catch {}
+      if (saved === "nl" || saved === "en") return saved;
+      return /^nl\b/i.test(navigator.language) ? "nl" : "en";
+    }
 
     // makeLink returns a link that opens in a new tab.
     function makeLink(href, text) {
@@ -140,12 +237,11 @@
       return /^https?:\/\//i.test(url) && URL.canParse(url) ? makeLink(url, website) : website;
     }
 
-    // formatHours makes OSM opening hours readable: Dutch weekdays and one
-    // rule per line.
-    const weekdays = { Mo: "Ma", Tu: "Di", We: "Wo", Th: "Do", Fr: "Vr", Sa: "Za", Su: "Zo" };
+    // formatHours makes OSM opening hours readable: weekdays in the current
+    // language and one rule per line.
     function formatHours(hours) {
       return hours
-        ?.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su)\b/g, (day) => weekdays[day])
+        ?.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su)\b/g, (day) => t.weekdays[day] ?? day)
         .replace(/;\s*/g, "\n");
     }
 
@@ -177,16 +273,16 @@
     // showInfo opens the dialog with everything the API returned for a result.
     function showInfo({ place, distance }) {
       const details = [
-        ["Soort", categories[place.category]],
-        ["Afstand", `${distance} m`],
-        ["Adres", place.address],
-        ["Keuken", place.cuisine?.split(";").map((c) => c.trim().replaceAll("_", " ")).join(", ")],
-        ["Openingsuren", formatHours(place.opening_hours)],
-        ["Website", websiteLink(place.website)],
-        ["Coördinaten", `${place.lat.toFixed(5)}, ${place.lon.toFixed(5)}`],
+        [t.type, t.categories[place.category]],
+        [t.distance, `${distance} m`],
+        [t.address, place.address],
+        [t.cuisine, place.cuisine?.split(";").map((c) => c.trim().replaceAll("_", " ")).join(", ")],
+        [t.openingHours, formatHours(place.opening_hours)],
+        [t.website, websiteLink(place.website)],
+        [t.coordinates, `${place.lat.toFixed(5)}, ${place.lon.toFixed(5)}`],
       ].filter(([, value]) => value); // leave out what OSM doesn't know
 
-      infoName.textContent = place.name || "Naamloos";
+      infoName.textContent = place.name || t.unnamed;
       infoDetails.replaceChildren(...details.flatMap(([label, value]) => {
         const dt = document.createElement("dt");
         const dd = document.createElement("dd");
@@ -217,20 +313,40 @@
         if (left <= 0) {
           clearInterval(timer);
           searchButton.disabled = false;
-          statusEl.textContent = "Je kunt weer zoeken.";
+          setStatus(() => t.searchAgain);
           return;
         }
         const minutes = Math.floor(left / 60);
         const secs = String(left % 60).padStart(2, "0");
-        statusEl.textContent = `Te veel zoekopdrachten. Probeer opnieuw over ${minutes}:${secs}.`;
+        setStatus(() => t.tooMany(`${minutes}:${secs}`));
       };
       const timer = setInterval(tick, 1000);
       tick();
     }
 
+    // showResults fills the list with the results of the last search.
+    let results = [];
+    function showResults() {
+      list.replaceChildren(...results.map((r) => {
+        const li = document.createElement("li");
+        const name = document.createElement("span");
+        const dist = document.createElement("span");
+        name.textContent = `${r.place.name || t.unnamed} (${t.categories[r.place.category]})`;
+        dist.textContent = `${r.distance} m`;
+        const info = document.createElement("button");
+        info.type = "button";
+        info.textContent = t.moreInfo;
+        info.setAttribute("aria-label", t.moreInfoAbout(r.place.name));
+        info.onclick = () => showInfo(r);
+        li.append(name, dist, info);
+        return li;
+      }));
+    }
+
     searchButton.onclick = () => {
-      statusEl.textContent = "Locatie bepalen…";
-      list.replaceChildren();
+      setStatus(() => t.locating);
+      results = [];
+      showResults();
 
       navigator.geolocation.getCurrentPosition(async (pos) => {
         const mode = document.getElementById("mode").value;
@@ -247,29 +363,20 @@
           return;
         }
         if (!res.ok) {
-          statusEl.textContent = data.error;
+          // The API answers in English; 422 is the one users can run into.
+          setStatus(() => res.status === 422 ? t.noRoad : data.error);
           return;
         }
 
-        statusEl.textContent = `${data.count} gevonden`;
-        for (const r of data.results) {
-          const li = document.createElement("li");
-          const name = document.createElement("span");
-          const dist = document.createElement("span");
-          name.textContent = `${r.place.name || "Naamloos"} (${categories[r.place.category]})`;
-          dist.textContent = `${r.distance} m`;
-          const info = document.createElement("button");
-          info.type = "button";
-          info.textContent = "Meer info";
-          info.setAttribute("aria-label", `Meer info over ${r.place.name || "naamloze zaak"}`);
-          info.onclick = () => showInfo(r);
-          li.append(name, dist, info);
-          list.append(li);
-        }
+        setStatus(() => t.found(data.count));
+        results = data.results;
+        showResults();
       }, () => {
-        statusEl.textContent = "Geen toegang tot je locatie.";
+        setStatus(() => t.noLocation);
       });
     };
+
+    setLanguage(startLanguage());
   </script>
 </body>
 </html>
